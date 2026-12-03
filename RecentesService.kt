@@ -1,132 +1,27 @@
-package app.recentes
+private fun carregarAppsRecentes() {
+        val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        val runningProcesses = activityManager.runningAppProcesses
 
-import android.accessibilityservice.AccessibilityButtonController
-import android.accessibilityservice.AccessibilityService
-import android.app.usage.UsageStatsManager
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.graphics.Color
-import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
-import android.os.Build
-import android.view.Gravity
-import android.view.LayoutInflater
-import android.view.View
-import android.view.WindowManager
-import android.view.accessibility.AccessibilityEvent
-import android.widget.Button
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.TextView
-
-class RecentesService : AccessibilityService() {
-
-    private lateinit var windowManager: WindowManager
-    private var floatingView: View? = null
-
-    private val receiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == "app.recentes.ABRIR_PAINEL") {
-                mostrarPainelRecentes()
-            }
-        }
-    }
-
-    override fun onServiceConnected() {
-        super.onServiceConnected()
-        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-
-        val filter = IntentFilter("app.recentes.ABRIR_PAINEL")
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
-        } else {
-            registerReceiver(receiver, filter)
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            accessibilityButtonController?.registerAccessibilityButtonCallback(
-                object : AccessibilityButtonController.AccessibilityButtonCallback() {
-                    override fun onClicked(controller: AccessibilityButtonController) {
-                        mostrarPainelRecentes()
+        val activePackageNames = mutableSetOf<String>()
+        if (runningProcesses != null) {
+            for (processInfo in runningProcesses) {
+                // Adiciona os pacotes ativos na RAM (excluindo processos do próprio app)
+                if (processInfo.pkgList != null) {
+                    for (pkg in processInfo.pkgList) {
+                        if (pkg != packageName && packageManager.getLaunchIntentForPackage(pkg) != null) {
+                            activePackageNames.add(pkg)
+                        }
                     }
                 }
-            )
-        }
-    }
-
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
-
-    override fun onInterrupt() {}
-
-    override fun onDestroy() {
-        super.onDestroy()
-        try {
-            unregisterReceiver(receiver)
-        } catch (_: Exception) {}
-        removerJanela()
-    }
-
-    fun mostrarPainelRecentes() {
-        if (floatingView != null) {
-            removerJanela()
-            return
-        }
-
-        val inflater = LayoutInflater.from(this)
-        floatingView = inflater.inflate(R.layout.dialog_recentes, null)
-
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            else
-                WindowManager.LayoutParams.TYPE_PHONE,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT
-        )
-
-        params.gravity = Gravity.CENTER
-
-        floatingView?.findViewById<LinearLayout>(R.id.rootOverlay)?.setOnClickListener {
-            removerJanela()
-        }
-
-        floatingView?.findViewById<Button>(R.id.btnFechar)?.setOnClickListener {
-            removerJanela()
-        }
-
-        carregarAppsRecentes()
-        windowManager.addView(floatingView, params)
-    }
-
-    private fun carregarAppsRecentes() {
-        val usageStatsManager = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-        val endTime = System.currentTimeMillis()
-        val beginTime = endTime - 1000 * 60 * 60 * 24
-
-        val stats = usageStatsManager.queryUsageStats(
-            UsageStatsManager.INTERVAL_DAILY, beginTime, endTime
-        )
-
-        val sortedStats = stats
-            .filter {
-                it.packageName != packageName &&
-                it.lastTimeUsed > 0 &&
-                packageManager.getLaunchIntentForPackage(it.packageName) != null
             }
-            .sortedByDescending { it.lastTimeUsed }
-            .distinctBy { it.packageName }
-            .take(8)
+        }
 
         val container = floatingView?.findViewById<LinearLayout>(R.id.containerApps)
         container?.removeAllViews()
 
-        if (sortedStats.isEmpty()) {
+        if (activePackageNames.isEmpty()) {
             val vazio = TextView(this).apply {
-                text = "Nenhum app recente registrado ainda."
+                text = "Nenhum aplicativo ativo na RAM no momento."
                 setTextColor(Color.LTGRAY)
                 setPadding(24, 48, 24, 48)
             }
@@ -134,63 +29,54 @@ class RecentesService : AccessibilityService() {
             return
         }
 
-        for (stat in sortedStats) {
-            val pkg = stat.packageName
-            val appInfo = packageManager.getApplicationInfo(pkg, 0)
-            val appName = packageManager.getApplicationLabel(appInfo).toString()
-            val appIcon = packageManager.getApplicationIcon(appInfo)
+        for (pkg in activePackageNames.take(8)) {
+            try {
+                val appInfo = packageManager.getApplicationInfo(pkg, 0)
+                val appName = packageManager.getApplicationLabel(appInfo).toString()
+                val appIcon = packageManager.getApplicationIcon(appInfo)
 
-            val cardBg = GradientDrawable().apply {
-                setColor(Color.parseColor("#2C2C2C"))
-                cornerRadius = 28f
-                setStroke(2, Color.parseColor("#444444"))
-            }
-
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                background = cardBg
-                setPadding(28, 36, 28, 36)
-                layoutParams = LinearLayout.LayoutParams(260, 340).apply {
-                    marginEnd = 20
+                val cardBg = GradientDrawable().apply {
+                    setColor(Color.parseColor("#2C2C2C"))
+                    cornerRadius = 28f
+                    setStroke(2, Color.parseColor("#444444"))
                 }
-                setOnClickListener {
-                    val launchIntent = packageManager.getLaunchIntentForPackage(pkg)
-                    if (launchIntent != null) {
-                        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        startActivity(launchIntent)
-                        removerJanela()
+
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    background = cardBg
+                    setPadding(28, 36, 28, 36)
+                    layoutParams = LinearLayout.LayoutParams(260, 340).apply {
+                        marginEnd = 20
+                    }
+                    setOnClickListener {
+                        val launchIntent = packageManager.getLaunchIntentForPackage(pkg)
+                        if (launchIntent != null) {
+                            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            startActivity(launchIntent)
+                            removerJanela()
+                        }
                     }
                 }
-            }
 
-            val iconView = ImageView(this).apply {
-                setImageDrawable(appIcon)
-                layoutParams = LinearLayout.LayoutParams(120, 120).apply {
-                    bottomMargin = 24
+                val iconView = ImageView(this).apply {
+                    setImageDrawable(appIcon)
+                    layoutParams = LinearLayout.LayoutParams(120, 120).apply {
+                        bottomMargin = 24
+                    }
                 }
-            }
 
-            val textView = TextView(this).apply {
-                text = appName
-                textSize = 14f
-                maxLines = 2
-                gravity = Gravity.CENTER
-                setTextColor(Color.WHITE)
-            }
+                val textView = TextView(this).apply {
+                    text = appName
+                    textSize = 14f
+                    maxLines = 2
+                    gravity = Gravity.CENTER
+                    setTextColor(Color.WHITE)
+                }
 
-            card.addView(iconView)
-            card.addView(textView)
-            container?.addView(card)
-        }
-    }
-
-    private fun removerJanela() {
-        if (floatingView != null) {
-            try {
-                windowManager.removeView(floatingView)
+                card.addView(iconView)
+                card.addView(textView)
+                container?.addView(card)
             } catch (_: Exception) {}
-            floatingView = null
         }
     }
-}
