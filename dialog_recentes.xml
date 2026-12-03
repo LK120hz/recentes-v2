@@ -1,19 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/rootOverlay"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#B3000000"
-    android:gravity="center"
-    android:orientation="vertical"
-    android:padding="20dp">
+    android:clickable="true"
+    android:focusable="true">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_gravity="center"
         android:background="#1E1E1E"
         android:orientation="vertical"
-        android:padding="16dp">
+        android:padding="16dp"
+        android:layout_marginStart="24dp"
+        android:layout_marginEnd="24dp">
 
         <TextView
             android:layout_width="wrap_content"
@@ -45,4 +47,4 @@
             android:text="Fechar"
             android:textColor="#FFFFFF" />
     </LinearLayout>
-</LinearLayout>
+</FrameLayout>
